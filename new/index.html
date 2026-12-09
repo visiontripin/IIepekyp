@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#101116"><meta name="description" content="Дружелюбный помощник для перерывов, привычек и рабочего ритма.">
-<link rel="manifest" href="./manifest.webmanifest"><link rel="stylesheet" href="./app.css">
+<link rel="stylesheet" href="./app.css">
 <title>Передышка — твой ритм</title>
 </head>
 <body>
@@ -46,6 +46,7 @@
 </main></div>
 <div class="toast" id="toast" role="status"></div>
 <dialog id="reminderDialog" class="reminder-dialog"><div class="reminder-art" id="reminderArt">☕</div><span class="eyebrow">ВРЕМЯ ДЛЯ СЕБЯ</span><h2 id="reminderTitle">Сделай паузу</h2><p id="reminderText">Небольшой перерыв поможет перезагрузиться.</p><div class="dialog-actions"><button class="btn btn-primary" id="completeReminder">✓ Выполнено</button><button class="btn btn-ghost" id="snoozeReminder">Отложить ▾</button><button class="text-btn" id="closeReminder">Закрыть</button></div><div class="snooze-options" id="snoozeOptions"><button data-snooze="5">5 минут</button><button data-snooze="10">10 минут</button><button data-snooze="15">15 минут</button></div></dialog>
+<dialog id="pauseDialog" class="form-dialog"><div class="section-head"><div><span class="eyebrow">НЕБОЛЬШАЯ ПЕРЕДЫШКА</span><h2>Поставить на паузу</h2></div><button class="icon-close" id="closePause" type="button">×</button></div><p class="muted">Во время паузы напоминания не копятся и не прозвучат потом скопом.</p><div class="dialog-actions"><button class="btn btn-primary" data-pause="15">15 минут</button><button class="btn btn-ghost" data-pause="30">30 минут</button><button class="btn btn-ghost" data-pause="60">1 час</button><button class="btn btn-ghost" data-pause="day">До конца дня</button><button class="btn btn-ghost" data-pause="0">До ручного продолжения</button></div></dialog>
 <dialog id="scenarioDialog" class="form-dialog"><form method="dialog" id="scenarioForm"><div class="section-head"><div><span class="eyebrow">ТВОЙ СЦЕНАРИЙ</span><h2 id="formTitle">Новый ритм</h2></div><button class="icon-close" value="cancel">×</button></div><label>Название<input name="title" maxlength="48" required placeholder="Например, передышка"></label><label>Категория<select name="category"><option value="breaks">☕ Перерывы и отдых</option><option value="water">💧 Вода</option><option value="eyes">👀 Отдых для глаз</option><option value="exercise">🏃 Разминка</option><option value="focus">🎯 Концентрация</option><option value="habits">🌱 Привычки</option><option value="food">🍎 Питание</option><option value="walk">🚶 Прогулки</option><option value="breathing">🧘 Дыхание</option></select></label><label>Интервал, минут<input name="interval" type="number" min="1" max="1440" value="45" required></label><label>Текст напоминания<input name="message" maxlength="120" placeholder="Пора немного отвлечься"></label><div class="form-actions"><button class="btn btn-ghost" value="cancel">Отмена</button><button class="btn btn-primary" id="saveScenario" value="default">Сохранить</button></div></form></dialog>
 <script src="./app.js" defer></script>
 </body></html>
