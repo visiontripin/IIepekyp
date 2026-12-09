@@ -110,7 +110,7 @@ function init(){
  $("#todayLabel").textContent=dateText().toUpperCase();$("#scheduleDate").textContent=dateText();$("#journalDate").textContent=dateText();
  $("#dailyQuote").textContent=["Маленькая пауза — тоже часть большого дела.","Не нужно успевать всё. Достаточно заботиться о своём ритме.","Ты можешь двигаться в своём темпе.","Вдох. Выдох. И дальше — спокойно."][new Date().getDate()%4];
  document.addEventListener("click",handleClick);$$("[data-go]").forEach(b=>b.addEventListener("click",()=>nav(b.dataset.go)));
- $("#pauseBtn").addEventListener("click",()=>{if(state.paused){state.paused=false;state.pausedUntil=0;save();render();toast("Продолжаем ✨")}else $("#pauseDialog").showModal()});
+ $("#pauseBtn").addEventListener("click",()=>{if(state.paused){state.paused=false;state.pausedUntil=0;save();render();toast("Продолжаем ✨")}else $("#pauseDialog").showModal()});$("#closePause").addEventListener("click",()=>$("#pauseDialog").close());
  $$("#pauseDialog [data-pause]").forEach(b=>b.addEventListener("click",()=>{let choice=b.dataset.pause,mins=choice==="day"?Math.max(1,Math.ceil((new Date().setHours(23,59,59,999)-Date.now())/60000)):Number(choice);state.paused=true;state.pausedUntil=mins?Date.now()+mins*60000:0;save();$("#pauseDialog").close();render();toast(state.pausedUntil?"Пауза включена":"Пауза до ручного продолжения")}));
  $("#dndBtn").addEventListener("click",()=>{state.dnd=!state.dnd;save();render();toast(state.dnd?"Режим «Не беспокоить» включён":"Уведомления снова включены")});
  $("#completeReminder").addEventListener("click",complete);$("#closeReminder").addEventListener("click",closeReminder);
