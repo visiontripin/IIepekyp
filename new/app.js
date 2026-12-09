@@ -29,7 +29,7 @@ let state=load(),activeCategory="all",editingId=null,currentEvent=null,toastTime
 function load(){try{let raw=localStorage.getItem(KEY);if(raw)return {...fresh(),...JSON.parse(raw)};let base=fresh();const legacy=JSON.parse(localStorage.getItem("perekur.plus.v3")||"null");if(legacy&&Array.isArray(legacy.reminders)){base.scenarios=legacy.reminders.map((r,i)=>({id:"migrated-"+(r.id||i),title:String(r.name||"Напоминание").slice(0,48),category:({smoke:"breaks",lunch:"food",warmup:"exercise",water:"water",eyes:"eyes"})[r.preset]||"breaks",interval:r.mode==="daily"?1440:r.mode==="hourly"?60:Math.max(1,Number(r.intervalMinutes)||45),message:String(r.text||"Пора сделать небольшую паузу."),active:!!r.enabled,nextAt:0,legacy:true}));base.settings.signal=Math.round((legacy.settings?.volume??.65)*100);base.settings.voice=75;base.settings.bg=25;}return base}catch{return fresh()}}
 function save(){localStorage.setItem(KEY,JSON.stringify(state))}
 function id(){return Math.random().toString(36).slice(2,10)}
-function today(){return new Date().toISOString().slice(0,10)}
+function today(){const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-")}
 function dateText(){return new Date().toLocaleDateString("ru-RU",{weekday:"long",day:"numeric",month:"long"})}
 function fmt(ms){let n=Math.max(0,Math.floor(ms/1000)),h=Math.floor(n/3600),m=Math.floor(n%3600/60),s=n%60;return h?String(h).padStart(2,"0")+":"+String(m).padStart(2,"0"):String(m).padStart(2,"0")+":"+String(s).padStart(2,"0")}
 function toast(s){let el=$("#toast");el.textContent=s;el.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),2600)}
@@ -42,6 +42,7 @@ function eventRecord(s,when=Date.now()){return {id:id(),scenarioId:s.id,title:s.
 function ensureEvent(s){if(!state.events.some(e=>e.scenarioId===s.id&&e.status==="pending"))state.events.push(eventRecord(s,s.nextAt))}
 function tick(){
  const now=Date.now();
+ state.events.filter(e=>e.snooze&&e.status==="pending"&&e.at<=now).forEach(e=>{if(state.paused||state.dnd){e.status="missed";e.reason=state.paused?"Пауза":"Не беспокоить"}else{e.status="shown";showReminder(e)}});
  if(state.paused&&state.pausedUntil&&now>=state.pausedUntil){state.paused=false;state.pausedUntil=0;save();toast("Пауза закончилась — продолжаем ✨") }
  state.scenarios.filter(s=>s.active).forEach(s=>{
    if(!s.nextAt)s.nextAt=now+s.interval*60000;
@@ -55,12 +56,12 @@ function tick(){
  });
  renderHome();
 }
-function showReminder(e){currentEvent=e;$("#reminderArt").textContent=cat(e.category).icon;$("#reminderArt").style.background=cat(e.category).color+"22";$("#reminderTitle").textContent=e.title;$("#reminderText").textContent=e.message;$("#snoozeOptions").classList.remove("show");$("#reminderDialog").showModal();beep();if(!state.dnd&&"Notification"in window&&Notification.permission==="granted"&&document.hidden)new Notification(e.title,{body:e.message,tag:e.id});}
+function showReminder(e){currentEvent=e;$("#reminderArt").textContent=cat(e.category).icon;$("#reminderArt").style.background=cat(e.category).color+"22";$("#reminderTitle").textContent=e.title;$("#reminderText").textContent=e.message;$("#snoozeOptions").classList.remove("show");if(!$("#reminderDialog").open)$("#reminderDialog").showModal();beep();if(state.settings.voice>0&&"speechSynthesis"in window){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(e.message||e.title);u.lang="ru-RU";u.volume=Math.max(0,Math.min(1,state.settings.voice/100));speechSynthesis.speak(u)}if(!state.dnd&&"Notification"in window&&Notification.permission==="granted")new Notification(e.title,{body:e.message,tag:e.id});}
 function beep(){let v=state.settings.signal/100;if(!v)return;try{let c=new(window.AudioContext||window.webkitAudioContext)(),o=c.createOscillator(),g=c.createGain();o.type="sine";o.frequency.value=740;g.gain.value=.07*v;o.connect(g);g.connect(c.destination);o.start();o.stop(c.currentTime+.22);o.onended=()=>c.close()}catch{}}
-function complete(){if(!currentEvent)return;let e=state.events.find(x=>x.id===currentEvent.id);if(e)e.status="done";$("#reminderDialog").close();save();render();toast("Отмечено. Молодец! ✨");currentEvent=null}
+function complete(){if(!currentEvent)return;let e=state.events.find(x=>x.id===currentEvent.id);if(e)e.status="done";$("#reminderDialog").close();if("speechSynthesis"in window)speechSynthesis.cancel();save();render();toast("Отмечено. Молодец! ✨");currentEvent=null}
 function snooze(min){if(!currentEvent)return;let s=state.scenarios.find(x=>x.id===currentEvent.scenarioId);let e=state.events.find(x=>x.id===currentEvent.id);if(e)e.status="snoozed";let copy={...currentEvent,id:id(),at:Date.now()+min*60000,status:"pending",snooze:true};state.events.push(copy);if(s)s.nextAt=Math.max(s.nextAt||0,copy.at+1000);$("#reminderDialog").close();save();render();toast("Напомним через "+min+" минут.");currentEvent=null}
 function closeReminder(){if(currentEvent){let e=state.events.find(x=>x.id===currentEvent.id);if(e)e.status="dismissed"}$("#reminderDialog").close();save();render();currentEvent=null}
-function dayEvents(){return state.events.filter(e=>new Date(e.at).toISOString().slice(0,10)===today())}
+function dayEvents(){return state.events.filter(e=>{const d=new Date(e.at),key=[d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");return key===today()})}
 function nav(view){$$(".view").forEach(v=>v.classList.toggle("active",v.id==="view-"+view));$$(".nav-item[data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view===view));let names={home:"Хорошего ритма ✨",scenarios:"Найди свой ритм",schedule:"Всё по порядку",journal:"Твои маленькие победы",settings:"Настройки"};$("#pageTitle").textContent=names[view]||"Передышка";if(view==="schedule")renderSchedule();if(view==="journal")renderJournal();if(view==="scenarios")renderScenarios();if(view==="settings")renderSettings();window.scrollTo({top:0,behavior:"smooth"})}
 function renderHome(){
  let active=state.scenarios.filter(s=>s.active),next=active.reduce((a,s)=>!a||s.nextAt<a.nextAt?s:a,null),now=Date.now();
