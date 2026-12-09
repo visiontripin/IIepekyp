@@ -26,7 +26,7 @@ const SEEDS=[
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const fresh=()=>({scenarios:[],events:[],settings:{signal:65,voice:75,bg:25,font:1,motion:false,compact:false},pausedUntil:0,paused:false,dnd:false});
 let state=load(),activeCategory="all",editingId=null,currentEvent=null,toastTimer=null;
-function load(){try{return {...fresh(),...JSON.parse(localStorage.getItem(KEY)||"{}")}}catch{return fresh()}}
+function load(){try{let raw=localStorage.getItem(KEY);if(raw)return {...fresh(),...JSON.parse(raw)};let base=fresh();const legacy=JSON.parse(localStorage.getItem("perekur.plus.v3")||"null");if(legacy&&Array.isArray(legacy.reminders)){base.scenarios=legacy.reminders.map((r,i)=>({id:"migrated-"+(r.id||i),title:String(r.name||"Напоминание").slice(0,48),category:({smoke:"breaks",lunch:"food",warmup:"exercise",water:"water",eyes:"eyes"})[r.preset]||"breaks",interval:r.mode==="daily"?1440:r.mode==="hourly"?60:Math.max(1,Number(r.intervalMinutes)||45),message:String(r.text||"Пора сделать небольшую паузу."),active:!!r.enabled,nextAt:0,legacy:true}));base.settings.signal=Math.round((legacy.settings?.volume??.65)*100);base.settings.voice=75;base.settings.bg=25;}return base}catch{return fresh()}}
 function save(){localStorage.setItem(KEY,JSON.stringify(state))}
 function id(){return Math.random().toString(36).slice(2,10)}
 function today(){return new Date().toISOString().slice(0,10)}
@@ -42,7 +42,7 @@ function eventRecord(s,when=Date.now()){return {id:id(),scenarioId:s.id,title:s.
 function ensureEvent(s){if(!state.events.some(e=>e.scenarioId===s.id&&e.status==="pending"))state.events.push(eventRecord(s,s.nextAt))}
 function tick(){
  const now=Date.now();
- if(state.paused&&state.pausedUntil&&now>=state.pausedUntil){state.paused=false;state.pausedUntil=0;save()}
+ if(state.paused&&state.pausedUntil&&now>=state.pausedUntil){state.paused=false;state.pausedUntil=0;save();toast("Пауза закончилась — продолжаем ✨") }
  state.scenarios.filter(s=>s.active).forEach(s=>{
    if(!s.nextAt)s.nextAt=now+s.interval*60000;
    if(now>=s.nextAt){
@@ -109,7 +109,7 @@ function init(){
  $("#todayLabel").textContent=dateText().toUpperCase();$("#scheduleDate").textContent=dateText();$("#journalDate").textContent=dateText();
  $("#dailyQuote").textContent=["Маленькая пауза — тоже часть большого дела.","Не нужно успевать всё. Достаточно заботиться о своём ритме.","Ты можешь двигаться в своём темпе.","Вдох. Выдох. И дальше — спокойно."][new Date().getDate()%4];
  document.addEventListener("click",handleClick);$$("[data-go]").forEach(b=>b.addEventListener("click",()=>nav(b.dataset.go)));
- $("#pauseBtn").addEventListener("click",()=>{state.paused=!state.paused;state.pausedUntil=state.paused?0:0;save();render();toast(state.paused?"Пауза включена":"Продолжаем ✨")});
+ $("#pauseBtn").addEventListener("click",()=>{if(state.paused){state.paused=false;state.pausedUntil=0;save();render();toast("Продолжаем ✨");return}let choice=prompt("Пауза на сколько? Введи 15, 30, 60 или день. Оставь пустым для паузы до ручного продолжения.");if(choice===null)return;let mins=choice==="день"?Math.max(1,Math.ceil((new Date().setHours(23,59,59,999)-Date.now())/60000)):Number(choice);state.paused=true;state.pausedUntil=[15,30,60].includes(mins)?Date.now()+mins*60000:choice==="день"?Date.now()+mins*60000:0;save();render();toast(state.pausedUntil?"Пауза включена":"Пауза до ручного продолжения")});
  $("#dndBtn").addEventListener("click",()=>{state.dnd=!state.dnd;save();render();toast(state.dnd?"Режим «Не беспокоить» включён":"Уведомления снова включены")});
  $("#completeReminder").addEventListener("click",complete);$("#closeReminder").addEventListener("click",closeReminder);
  $("#snoozeReminder").addEventListener("click",()=>$("#snoozeOptions").classList.toggle("show"));
