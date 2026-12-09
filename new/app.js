@@ -47,7 +47,7 @@ function tick(){
    if(!s.nextAt)s.nextAt=now+s.interval*60000;
    if(now>=s.nextAt){
      let due=s.nextAt,missed=Math.floor((now-due)/(s.interval*60000));
-     if(state.paused||state.dnd){state.events.push({...eventRecord(s,due),status:"missed",reason:state.paused?"Пауза":"Не беспокоить"});s.nextAt=now+s.interval*60000}
+     if(state.paused){s.nextAt=now+s.interval*60000}else if(state.dnd){state.events.push({...eventRecord(s,due),status:"missed",reason:"Не беспокоить"});s.nextAt=now+s.interval*60000}
      else if(missed>0){state.events.push({...eventRecord(s,due),status:"missed",reason:"Пропущено, пока вкладка была неактивна"});s.nextAt=now+s.interval*60000}
      else {let e=eventRecord(s,due);state.events.push(e);s.nextAt=now+s.interval*60000;showReminder(e)}
      save();
