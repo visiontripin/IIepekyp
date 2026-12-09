@@ -1,0 +1,38 @@
+name: Validate new app
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "new/**"
+      - ".github/workflows/validate-new-app.yml"
+  pull_request:
+    paths:
+      - "new/**"
+      - ".github/workflows/validate-new-app.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check JavaScript syntax
+        run: node --check new/app.js
+      - name: Check release files
+        run: |
+          test -s new/index.html
+          test -s new/app.css
+          test -s new/app.js
+          test -s new/sw.js
+      - name: Check local asset references
+        run: |
+          grep -q 'src="./app.js"' new/index.html
+          grep -q 'href="./app.css"' new/index.html
+          grep -q 'navigator.serviceWorker.register("./sw.js")' new/app.js
