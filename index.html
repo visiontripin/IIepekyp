@@ -399,8 +399,8 @@ footer .note{font-size:11.5px;color:var(--dim);width:100%;margin-top:6px}
       </div>
       <div class="vol-row">
         <span>🔊 Громкость сигналов</span>
-        <input type="range" id="volRange" min="0" max="100" value="80">
-        <b id="volVal">80%</b>
+        <input type="range" id="volRange" min="0" max="100" value="95">
+        <b id="volVal">95%</b>
       </div>
       <div class="guard-row" style="display:block">
         <div class="gr-txt"><b>🎧 Непрерывный фоновый звук — 1%</b><span>Отдельная громкость от сигналов. Локальный файл или URL из интернета, повтор без остановки.</span></div>
@@ -454,8 +454,8 @@ footer .note{font-size:11.5px;color:var(--dim);width:100%;margin-top:6px}
       <button class="btn primary" id="btnAdd">＋ Добавить</button>
     </div>
     <div class="presets" id="presets">
-      <button class="preset" data-preset="smoke">☕ Перекур в :55</button>
-      <button class="preset" data-preset="lunch">🍱 Обед в 13:00</button>
+      <button class="preset" data-preset="smoke">☕ ОП! в :55</button>
+      <button class="preset" data-preset="lunch">🍱 Обед в 11:30</button>
       <button class="preset" data-preset="warmup">🤸 Разминка / 45 мин</button>
       <button class="preset" data-preset="water">💧 Вода / 30 мин</button>
       <button class="preset" data-preset="eyes">👀 Глаза / 20 мин</button>
@@ -626,14 +626,12 @@ function mk(id,name,emoji,color,over){
 }
 function seed(){return{
   v:3,
-  settings:{soundOn:true,volume:0.8,keepAwake:true,wakeLock:true,catchUp:true,paused:false,
-    voiceEnabled:false,voiceProfile:'soft',voiceRate:1,voiceName:''},
+  settings:{soundOn:true,volume:0.95,keepAwake:true,wakeLock:true,catchUp:true,paused:false,
+    voiceEnabled:true,voiceProfile:'soft',voiceRate:1,voiceName:'Google русский'},
   reminders:[
-    mk('r-smoke','Перекур','☕','#ffb054',{mode:'hourly',hourlyMinute:55,sound:'chimes',text:'Пора сделать перекур! Оторвитесь от экрана на пару минут.',preset:'smoke'}),
-    mk('r-lunch','Обед','🍱','#ff6a5c',{mode:'daily',dailyTime:'13:00',sound:'marimba',text:'Время обеда! Поешьте спокойно, без экрана.',preset:'lunch'}),
-    mk('r-warmup','Разминка','🤸','#a3e635',{mode:'interval',intervalMinutes:45,sound:'pulse',text:'Встаньте и разомнитесь 2–3 минуты: шея, плечи, спина.',preset:'warmup'}),
-    mk('r-water','Вода','💧','#38d6f5',{mode:'interval',intervalMinutes:30,enabled:false,sound:'ding',text:'Выпейте стакан воды — организм скажет спасибо.',preset:'water'}),
-    mk('r-eyes','Глаза','👀','#c084fc',{mode:'interval',intervalMinutes:20,enabled:false,sound:'calm',text:'Правило 20-20-20: посмотрите вдаль на 20 секунд.',preset:'eyes'})
+    mk('r-smoke','ОП!','☕','#ffb054',{mode:'hourly',hourlyMinute:55,rangeStart:'08:00',rangeEnd:'17:00',sound:'chimes',text:'Перекур, ёпта!',preset:'smoke'}),
+    mk('r-lunch','Обед','🍱','#ff6a5c',{mode:'daily',dailyTime:'11:30',sound:'marimba',text:'ОП',preset:'lunch'}),
+    mk('r-op','ОП','☕','#6aa5ff',{mode:'daily',dailyTime:'12:15',sound:'ding',text:'ОБЕД'})
   ],
   history:[]
 };}
@@ -657,7 +655,7 @@ function load(){
     var p=JSON.parse(raw);if(!p||!Array.isArray(p.reminders))throw new Error('invalid settings');
     p.settings=Object.assign(s.settings,p.settings||{});
     try{if(localStorage.getItem('perekur.plus.voice')==='1')p.settings.voiceEnabled=true;localStorage.removeItem('perekur.plus.voice');}catch(e){}
-    p.settings.volume=clamp(Number.isFinite(+p.settings.volume)?+p.settings.volume:0.8,0,1);
+    p.settings.volume=clamp(Number.isFinite(+p.settings.volume)?+p.settings.volume:0.95,0,1);
     p.settings.voiceRate=clamp(Number(p.settings.voiceRate)||1,0.6,1.6);
     if(['soft','clear','warm','bright','calm'].indexOf(p.settings.voiceProfile)<0)p.settings.voiceProfile='soft';
     p.settings.voiceEnabled=!!p.settings.voiceEnabled;
@@ -1079,8 +1077,8 @@ $('btnAdd').onclick=function(){openEditor(null);};
 
 /* ============================== ПРЕСЕТЫ ============================== */
 var PRESETS={
-  smoke:{name:'Перекур',emoji:'☕',color:'#ffb054',mode:'hourly',hourlyMinute:55,sound:'chimes',text:'Пора сделать перекур! Оторвитесь от экрана на пару минут.'},
-  lunch:{name:'Обед',emoji:'🍱',color:'#ff6a5c',mode:'daily',dailyTime:'13:00',sound:'marimba',text:'Время обеда! Поешьте спокойно, без экрана.'},
+  smoke:{name:'ОП!',emoji:'☕',color:'#ffb054',mode:'hourly',hourlyMinute:55,rangeStart:'08:00',rangeEnd:'17:00',sound:'chimes',text:'Перекур, ёпта!'},
+  lunch:{name:'Обед',emoji:'🍱',color:'#ff6a5c',mode:'daily',dailyTime:'11:30',sound:'marimba',text:'ОП'},
   warmup:{name:'Разминка',emoji:'🤸',color:'#a3e635',mode:'interval',intervalMinutes:45,sound:'pulse',text:'Встаньте и разомнитесь 2–3 минуты: шея, плечи, спина.'},
   water:{name:'Вода',emoji:'💧',color:'#38d6f5',mode:'interval',intervalMinutes:30,sound:'ding',text:'Выпейте стакан воды — организм скажет спасибо.'},
   eyes:{name:'Глаза',emoji:'👀',color:'#c084fc',mode:'interval',intervalMinutes:20,sound:'calm',text:'Правило 20-20-20: посмотрите вдаль на 20 секунд.'},
