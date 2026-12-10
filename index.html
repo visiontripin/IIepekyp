@@ -261,7 +261,9 @@ footer .note{font-size:11.5px;color:var(--dim);width:100%;margin-top:6px}
 .day-chip{border:1px solid var(--line);background:var(--bg1);color:var(--muted);border-radius:9px;padding:7px 11px;font-size:12px;font-weight:700;transition:.15s}
 .day-chip.sel{background:rgba(255,176,84,.16);border-color:var(--amber);color:var(--amber)}
 .sound-line{display:flex;gap:8px}
-.sound-line select{flex:1}
+.sound-line select{flex:1;min-width:0}
+.sound-tools{display:flex;flex-wrap:wrap;gap:7px;margin-top:8px}
+.sound-note{display:block;font-size:11px;color:var(--dim);margin-top:7px;line-height:1.45}
 .modal-actions{display:flex;gap:9px;margin-top:20px;align-items:center}
 .modal-actions .spacer{flex:1}
 .f-enabled{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:600}
@@ -518,8 +520,14 @@ footer .note{font-size:11.5px;color:var(--dim);width:100%;margin-top:6px}
     <div class="f-row"><label>Звук</label>
       <div class="sound-line">
         <select id="edSound"></select>
-        <button class="btn small" id="edPreview" type="button">▶</button>
+        <button class="btn small" id="edPreview" type="button" title="Прослушать выбранный звук">▶</button>
       </div>
+      <div class="sound-tools">
+        <input type="file" id="edSoundFiles" accept="audio/*,.mp3,.wav,.ogg,.opus,.m4a,.aac,.flac,.aiff,.webm" multiple hidden>
+        <button class="btn small" id="btnAddSound" type="button">＋ Добавить свой звук</button>
+        <button class="btn small danger" id="btnDeleteSound" type="button" hidden>Удалить выбранный</button>
+      </div>
+      <small class="sound-note" id="customSoundNote">Можно загрузить аудиофайл до 10 МБ. Он будет сохранён в этом браузере.</small>
     </div>
     <div class="f-row"><label>Текст уведомления</label><textarea id="edText" maxlength="200"></textarea></div>
     <div class="f-enabled"><label class="switch"><input type="checkbox" id="edEnabled" checked><i></i></label> Включено</div>
@@ -643,7 +651,9 @@ function normalizeReminder(x){
   r.hourlyMinute=clamp(Math.round(+r.hourlyMinute)||0,0,59);
   r.days=Array.isArray(r.days)?r.days.filter(function(d){return d>=0&&d<=6;}):WORKDAYS.slice();
   r.snoozeUntil=+r.snoozeUntil||0;
-  if(!SOUNDS[r.sound])r.sound='ding';
+  r.sound=String(r.sound||'ding');
+  /* SOUNDS и пользовательская библиотека инициализируются ниже */
+  if(typeof SOUNDS!=='undefined'&&SOUNDS&&!SOUNDS[r.sound]&&!(typeof isCustomSound==='function'&&isCustomSound(r.sound)))r.sound='ding';
   return r;
 }
 function load(){
@@ -727,11 +737,34 @@ var SOUNDS={
   birds:{label:'Высокие ноты',fn:function(c,o,t){[1500,1800,1400,2000].forEach(function(f,i){tone(c,o,t+i*.14,f,.22,'sine',.2);});}},
   low:{label:'Низкий мягкий',fn:function(c,o,t){tone(c,o,t,220,.5,'sine',.45);tone(c,o,t+.2,330,.6,'sine',.3);}}
 };
+var CUSTOM_SOUND_KEY='perekur.plus.customSounds.v1';
+var CUSTOM_SOUND_MAX_BYTES=10*1024*1024;
+var CUSTOM_SOUND_MAX_TOTAL_BYTES=50*1024*1024;
+var CUSTOM_SOUND_MAX_COUNT=40;
+function loadCustomSoundList(){
+  try{
+    var list=JSON.parse(localStorage.getItem(CUSTOM_SOUND_KEY)||'[]');
+    if(!Array.isArray(list))return[];
+    return list.filter(function(x){return x&&typeof x.id==='string'&&/^custom-[a-z0-9]+$/i.test(x.id)&&typeof x.name==='string';})
+      .map(function(x){return{id:x.id,name:x.name.slice(0,100),type:String(x.type||''),size:+x.size||0};});
+  }catch(e){return[];}
+}
+function saveCustomSoundList(){try{localStorage.setItem(CUSTOM_SOUND_KEY,JSON.stringify(customSounds));return true;}catch(e){return false;}}
+var customSounds=loadCustomSoundList();
+var customSoundPlayers=Object.create(null);
+function findCustomSound(id){return customSounds.find(function(x){return x.id===id;})||null;}
+function isCustomSound(id){return!!findCustomSound(id);}
+state.reminders.forEach(function(r){if(!SOUNDS[r.sound]&&!isCustomSound(r.sound))r.sound='ding';});
+function playBuiltinSound(id,ctx){
+  var master=ctx.createGain();master.gain.value=state.settings.volume;master.connect(ctx.destination);
+  (SOUNDS[id]||SOUNDS.ding).fn(ctx,master,ctx.currentTime+0.02);
+}
 function playSound(id){
   if(!state.settings.soundOn)return;
   var ctx=ensureAudio();if(!ctx)return;
-  var master=ctx.createGain();master.gain.value=state.settings.volume;master.connect(ctx.destination);
-  (SOUNDS[id]||SOUNDS.ding).fn(ctx,master,ctx.currentTime+0.02);
+  if(SOUNDS[id])playBuiltinSound(id,ctx);
+  else if(isCustomSound(id))playCustomNotificationSound(id,ctx);
+  else playBuiltinSound('ding',ctx);
 }
 /* почти неслышный поток — вкладка считается «звучащей», браузер её не замораживает */
 function startKeepAlive(){
@@ -1000,11 +1033,37 @@ function deleteReminder(id){
 
 /* ============================== РЕДАКТОР ============================== */
 var editingId=null,edEmoji=EMOJIS[0],edColor=COLORS[0],edDays=WORKDAYS.slice();
+function updateCustomSoundHint(){
+  var note=$('customSoundNote');
+  if(!note)return;
+  note.textContent=(customSounds.length?'Пользовательских звуков: '+customSounds.length+'. ':'Загрузите MP3, WAV, OGG, M4A или другой поддерживаемый браузером файл. ')+
+    'До 10 МБ на файл и 50 МБ суммарно; хранятся в этом браузере, в JSON-экспорт не входят.';
+}
+function syncCustomSoundControls(){
+  var selected=findCustomSound($('edSound').value);
+  $('btnDeleteSound').hidden=!selected;
+  updateCustomSoundHint();
+}
+function refreshSoundOptions(selected){
+  var sel=$('edSound'),keep=selected||sel.value;
+  sel.textContent='';
+  var builtinGroup=document.createElement('optgroup');builtinGroup.label='Встроенные звуки';
+  Object.keys(SOUNDS).forEach(function(k){var o=document.createElement('option');o.value=k;o.textContent=SOUNDS[k].label;builtinGroup.appendChild(o);});
+  sel.appendChild(builtinGroup);
+  if(customSounds.length){
+    var customGroup=document.createElement('optgroup');customGroup.label='Мои звуки';
+    customSounds.forEach(function(x){var o=document.createElement('option');o.value=x.id;o.textContent='🎵 '+x.name;customGroup.appendChild(o);});
+    sel.appendChild(customGroup);
+  }
+  var found=Array.prototype.some.call(sel.options,function(o){return o.value===keep;});
+  sel.value=found?keep:'ding';
+  syncCustomSoundControls();
+}
 function buildEditorStatics(){
   $('edEmojiRow').innerHTML=EMOJIS.map(function(e){return'<button type="button" class="emoji-opt" data-e="'+e+'">'+e+'</button>';}).join('');
   $('edColorRow').innerHTML=COLORS.map(function(c){return'<button type="button" class="color-opt" data-c="'+c+'" style="background:'+c+'" title="'+c+'"></button>';}).join('');
   $('edDays').innerHTML=DAYS_ORDER.map(function(d){return'<button type="button" class="day-chip" data-d="'+d+'">'+DAYS_SHORT[d]+'</button>';}).join('');
-  $('edSound').innerHTML=Object.keys(SOUNDS).map(function(k){return'<option value="'+k+'">'+SOUNDS[k].label+'</option>';}).join('');
+  refreshSoundOptions('ding');
 }
 function syncEditorPickers(){
   document.querySelectorAll('.emoji-opt').forEach(function(b){b.classList.toggle('sel',b.dataset.e===edEmoji);});
@@ -1027,7 +1086,51 @@ $('edDays').addEventListener('click',function(e){
   syncEditorPickers();
 });
 $('edMode').addEventListener('change',syncModeRows);
+$('edSound').addEventListener('change',syncCustomSoundControls);
 $('edPreview').onclick=function(){playSound($('edSound').value);};
+function isAudioUpload(file){
+  return !!file&&(/^audio\//i.test(file.type||'')||/\.(mp3|wav|ogg|oga|opus|m4a|aac|flac|aiff|aif|webm|weba)$/i.test(file.name||''));
+}
+function addCustomSoundFile(file){
+  if(!isAudioUpload(file)){toast('Выберите аудиофайл (например, MP3, WAV или OGG)','err');return Promise.resolve();}
+  if(!file.size){toast('Файл пустой — выберите другой аудиофайл','err');return Promise.resolve();}
+  if(file.size>CUSTOM_SOUND_MAX_BYTES){toast('Размер звукового файла не должен превышать 10 МБ','err');return Promise.resolve();}
+  if(customSounds.length>=CUSTOM_SOUND_MAX_COUNT){toast('Можно сохранить не больше '+CUSTOM_SOUND_MAX_COUNT+' пользовательских звуков','err');return Promise.resolve();}
+  var totalSize=customSounds.reduce(function(sum,x){return sum+(+x.size||0);},0);
+  if(totalSize+file.size>CUSTOM_SOUND_MAX_TOTAL_BYTES){toast('Общий размер пользовательских звуков не должен превышать 50 МБ','err');return Promise.resolve();}
+  var item={id:'custom-'+uid(),name:String(file.name||'Пользовательский звук').slice(0,100),type:String(file.type||''),size:file.size};
+  return putNotificationSoundFile(item.id,file).then(function(){
+    customSounds.push(item);
+    if(!saveCustomSoundList()){
+      customSounds.pop();
+      return deleteNotificationSoundFile(item.id).then(function(){throw new Error('Не удалось сохранить список звуков');});
+    }
+    try{cacheCustomSoundPlayer(item.id,file);}catch(ignore){}
+    refreshSoundOptions(item.id);
+    toast('Добавлен звук: '+item.name,'ok');
+  }).catch(function(){toast('Не удалось сохранить звук. Проверьте доступ к хранилищу браузера.','err');});
+}
+function deleteSelectedCustomSound(){
+  var id=$('edSound').value,item=findCustomSound(id);if(!item)return;
+  var affected=state.reminders.filter(function(r){return r.sound===id;});
+  var message='Удалить пользовательский звук «'+item.name+'»?';
+  if(affected.length)message+=' В напоминаниях, где он выбран, будет установлен звук «Динь».';
+  if(!window.confirm(message))return;
+  var previous=customSounds;
+  customSounds=customSounds.filter(function(x){return x.id!==id;});
+  if(!saveCustomSoundList()){customSounds=previous;toast('Не удалось обновить список звуков','err');return;}
+  affected.forEach(function(r){r.sound='ding';});
+  if(affected.length)persistNow();
+  disposeCustomSoundPlayer(id);
+  refreshSoundOptions('ding');
+  deleteNotificationSoundFile(id).then(function(){toast('Звук удалён','ok');}).catch(function(){toast('Звук удалён из списка, но файл не удалось очистить из хранилища','err');});
+}
+$('btnAddSound').onclick=function(){$('edSoundFiles').click();};
+$('edSoundFiles').addEventListener('change',function(){
+  var files=Array.prototype.slice.call(this.files||[]);this.value='';
+  files.reduce(function(chain,file){return chain.then(function(){return addCustomSoundFile(file);});},Promise.resolve());
+});
+$('btnDeleteSound').onclick=deleteSelectedCustomSound;
 function openEditor(id,presetOver){
   editingId=id;
   var r=id?state.reminders.find(function(x){return x.id===id;}):null;
@@ -1039,7 +1142,7 @@ function openEditor(id,presetOver){
   $('edSound').value=src.sound;$('edText').value=src.text;$('edEnabled').checked=src.enabled;
   edEmoji=src.emoji;edColor=src.color;edDays=src.days.slice();
   $('edDelete').hidden=!r;
-  syncEditorPickers();syncModeRows();
+  syncEditorPickers();syncModeRows();syncCustomSoundControls();
   $('editorBack').hidden=false;
   setTimeout(function(){$('edName').focus();},60);
 }
@@ -1240,9 +1343,59 @@ $('edSaveTemplate').onclick=function(){var data=templateDataFromEditor();if(!dat
 var bgAudio=new Audio();bgAudio.loop=true;bgAudio.preload='auto';bgAudio.volume=.01;
 var bgFileObjectUrl=null,bgAudioDb=null,bgGain=null,bgSourceNode=null;
 var BGKEY='perekur.plus.background.v1';
-function bgFileDB(){return new Promise(function(resolve,reject){var req=indexedDB.open('perekur-plus-audio',1);req.onupgradeneeded=function(){req.result.createObjectStore('audio');};req.onsuccess=function(){resolve(req.result);};req.onerror=function(){reject(req.error);};});}
+function bgFileDB(){return new Promise(function(resolve,reject){var req=indexedDB.open('perekur-plus-audio',1);req.onupgradeneeded=function(){if(!req.result.objectStoreNames.contains('audio'))req.result.createObjectStore('audio');};req.onsuccess=function(){resolve(req.result);};req.onerror=function(){reject(req.error);};});}
 function bgStoreFile(file){return bgFileDB().then(function(db){return new Promise(function(resolve,reject){var tx=db.transaction('audio','readwrite');tx.objectStore('audio').put(file,'background');tx.oncomplete=function(){db.close();resolve();};tx.onerror=function(){db.close();reject(tx.error);};});});}
 function bgGetFile(){return bgFileDB().then(function(db){return new Promise(function(resolve,reject){var tx=db.transaction('audio','readonly'),req=tx.objectStore('audio').get('background');req.onsuccess=function(){db.close();resolve(req.result||null);};req.onerror=function(){db.close();reject(req.error);};});});}
+function notificationSoundKey(id){return'notification:'+id;}
+function putNotificationSoundFile(id,file){
+  return bgFileDB().then(function(db){return new Promise(function(resolve,reject){
+    var tx=db.transaction('audio','readwrite');tx.objectStore('audio').put(file,notificationSoundKey(id));
+    tx.oncomplete=function(){db.close();resolve();};
+    tx.onerror=tx.onabort=function(){db.close();reject(tx.error||new Error('IndexedDB write failed'));};
+  });});
+}
+function getNotificationSoundFile(id){
+  return bgFileDB().then(function(db){return new Promise(function(resolve,reject){
+    var tx=db.transaction('audio','readonly'),req=tx.objectStore('audio').get(notificationSoundKey(id));
+    req.onsuccess=function(){db.close();resolve(req.result||null);};
+    req.onerror=tx.onabort=function(){db.close();reject(req.error||tx.error||new Error('IndexedDB read failed'));};
+  });});
+}
+function deleteNotificationSoundFile(id){
+  return bgFileDB().then(function(db){return new Promise(function(resolve,reject){
+    var tx=db.transaction('audio','readwrite');tx.objectStore('audio').delete(notificationSoundKey(id));
+    tx.oncomplete=function(){db.close();resolve();};
+    tx.onerror=tx.onabort=function(){db.close();reject(tx.error||new Error('IndexedDB delete failed'));};
+  });});
+}
+function cacheCustomSoundPlayer(id,file){
+  disposeCustomSoundPlayer(id);
+  var url=URL.createObjectURL(file),audio=new Audio(url);audio.preload='auto';
+  customSoundPlayers[id]={audio:audio,url:url};
+}
+function disposeCustomSoundPlayer(id){
+  var player=customSoundPlayers[id];if(!player)return;
+  try{player.audio.pause();player.audio.removeAttribute('src');player.audio.load();}catch(e){}
+  try{URL.revokeObjectURL(player.url);}catch(e){}
+  delete customSoundPlayers[id];
+}
+function startCustomSoundPlayer(player,ctx){
+  if(!state.settings.soundOn)return;
+  player.audio.volume=clamp(+state.settings.volume||0,0,1);
+  try{player.audio.currentTime=0;}catch(e){}
+  var result=player.audio.play();
+  if(result&&result.catch)result.catch(function(){if(state.settings.soundOn)playBuiltinSound('ding',ctx);});
+}
+function playCustomNotificationSound(id,ctx){
+  if(!state.settings.soundOn)return;
+  if(customSoundPlayers[id]){startCustomSoundPlayer(customSoundPlayers[id],ctx);return;}
+  getNotificationSoundFile(id).then(function(file){
+    if(!file)throw new Error('Custom sound file is missing');
+    if(!state.settings.soundOn)return;
+    cacheCustomSoundPlayer(id,file);
+    startCustomSoundPlayer(customSoundPlayers[id],ctx);
+  }).catch(function(){if(state.settings.soundOn)playBuiltinSound('ding',ctx);});
+}
 function bgLoadConfig(){try{return JSON.parse(localStorage.getItem(BGKEY)||'{}');}catch(e){return{};}}
 function bgSaveConfig(c){try{localStorage.setItem(BGKEY,JSON.stringify(c));}catch(e){}}
 function bgStatus(msg){$('bgStatus').textContent=msg+' · громкость 1%';}
